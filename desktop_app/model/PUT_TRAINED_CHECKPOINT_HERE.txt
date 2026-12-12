@@ -1,0 +1,1 @@
+Copy recycling_sorter_resnet18_best.pth here after running the updated Colab notebook and extracting recycling_sorter_export.zip.

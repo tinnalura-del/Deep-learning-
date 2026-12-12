@@ -1,0 +1,1 @@
+Copy recycling_sorter_resnet18_best.pth exported from the executed Colab notebook into this folder.

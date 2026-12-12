@@ -1,0 +1,352 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+\usepackage{cite}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{url}
+\usepackage{hyperref}
+\usepackage{multirow}
+\begin{document}
+
+\title{Household Waste Classification Using Transfer Learning with ResNet-18}
+
+\author{\IEEEauthorblockN{Akash Karthikeya Tinnaluri}
+\IEEEauthorblockA{MSc Data Science\\
+University of Roehampton\\
+Email: [insert institutional email]}}
+\maketitle
+
+\begin{center}
+\small
+\textbf{Project resources:}
+Repository: \url{[INSERT PUBLIC REPOSITORY URL]} \quad
+Notebook: \url{[INSERT VIEW-ACCESSIBLE COLAB URL]} \quad
+Video: \url{[INSERT UNLISTED VIDEO URL]}
+\end{center}
+
+\begin{abstract}
+Correct separation of household waste is an important step towards recycling, but
+manual identification can be inconsistent. This project develops a six-class
+image-classification prototype using the TrashNet dataset and a ResNet-18
+convolutional neural network. The workflow includes image inspection, exact-file
+duplicate grouping, a train/validation/test split, transfer learning, fine-tuning,
+and a Flask application for CPU inference. The dataset contains six labels:
+cardboard, glass, metal, paper, plastic and trash. The notebook uses 224 by 224
+RGB inputs and ImageNet channel normalisation. The final model is exported with
+its class ordering and loaded by an independent web application. Quantitative
+results, parity measurements, unseen-image tests and CPU latency must be inserted
+from the completed notebook and laptop runs; no unmeasured results are claimed
+in this manuscript. The system is an educational classifier and is not a
+substitute for local recycling guidance.
+\end{abstract}
+
+\begin{IEEEkeywords}
+waste classification, image classification, transfer learning, ResNet-18,
+TrashNet, Flask deployment
+\end{IEEEkeywords}
+
+\section{Introduction}
+Household waste contains visually diverse materials, and sorting mistakes can
+reduce the usefulness of recycling streams. Image classification offers a
+low-cost way to provide an initial category suggestion from a photograph.
+This project investigates a supervised six-class classifier and demonstrates
+that the trained model can be exported from Google Colab and run independently
+in a local Flask application.
+
+The project objectives are: (1) inspect and prepare the image dataset; (2) train
+and compare a frozen-backbone baseline and a partially fine-tuned ResNet-18;
+(3) evaluate generalisation using a held-out test partition; and (4) deploy the
+selected checkpoint for CPU inference with input validation and visible
+confidence scores.
+
+\section{Background}
+Convolutional neural networks learn hierarchical visual representations.
+Residual networks use skip connections to make optimisation of deeper networks
+more manageable \cite{he2016deep}. ResNet-18 is used here as a compact
+architecture suitable for a student-scale classification task. Transfer learning
+starts from ImageNet-pretrained features and replaces the final fully connected
+layer with a six-output classifier. The pretrained model's input normalisation
+and inference preprocessing must be applied consistently at deployment
+\cite{torchvisionmodels}.
+
+\section{Related Work}
+Thung and Yang introduced the TrashNet dataset and explored image-based
+recyclability classification, reporting six categories and a controlled
+photographic collection \cite{thungyang2016}. Their work provides the dataset
+context for this project. He \emph{et al.} proposed residual learning and
+demonstrated its effectiveness for deep image recognition \cite{he2016deep}.
+This project adapts these ideas to a reproducible transfer-learning pipeline
+and adds a separate web inference interface.
+
+\section{Data}
+The experiment uses TrashNet, containing images labelled glass, paper,
+cardboard, plastic, metal and trash. The original repository reports 2,527
+images: 501 glass, 594 paper, 403 cardboard, 482 plastic, 410 metal and 137
+trash \cite{trashnetrepo}. The notebook must report the actual number of
+readable files after extraction and integrity checks; this value is inserted
+as \texttt{[N\_READABLE]} because it may differ from the repository total if
+files are missing or unreadable.
+
+The dataset is imbalanced, particularly for the trash class. Images are
+converted to RGB and resized to 224 by 224 pixels. Training augmentation uses
+random horizontal flipping and rotations up to 10 degrees. Evaluation uses
+deterministic resizing and ImageNet mean/std normalisation. Fig.~\ref{fig:classes}
+should show representative examples from all six categories.
+
+\begin{figure}[t]
+\centering
+\fbox{\parbox[c][1.1in][c]{0.92\columnwidth}{\centering
+Insert six representative TrashNet images (one per class).}}
+\caption{Representative examples from the six TrashNet categories.}
+\label{fig:classes}
+\end{figure}
+
+\subsection{Dataset licence and attribution}
+The Hugging Face dataset card for the garythung/TrashNet mirror declares an
+MIT licence \cite{trashnethf}. The original GitHub repository requests citation
+of the repository but does not clearly display a separate licence file in its
+README \cite{trashnetrepo}. Since the notebook downloads the archive from the
+original GitHub repository, this report records that distinction rather than
+assuming that the mirror's metadata automatically governs every redistributed
+copy. The dataset is not committed to the project repository. The dataset
+authors and source are acknowledged in the references.
+
+\section{Methodology}
+The notebook checks image readability, encodes the six labels and calculates
+SHA-256 hashes to group byte-identical files. A nested stratified group split
+uses five folds at each stage. One outer fold is held out for testing (nominally
+20\%); the remaining development partition is split again, with one fifth used
+for validation. The resulting target proportions are approximately 64\%
+training, 16\% validation and 20\% test, subject to group constraints and
+class stratification. The actual image counts per partition are reported in
+Table~\ref{tab:split}. Exact duplicate files cannot cross partitions. This
+does not guarantee that photographs of the same physical object, taken
+separately, are grouped.
+
+\begin{table}[t]
+\centering
+\caption{Dataset partition counts (replace placeholders with notebook output).}
+\label{tab:split}
+\begin{tabular}{lrr}
+\toprule
+Partition & Images & Share \\
+\midrule
+Training & [N\_TRAIN] & [PCT\_TRAIN]\%\\
+Validation & [N\_VAL] & [PCT\_VAL]\%\\
+Test & [N\_TEST] & [PCT\_TEST]\%\\
+Total readable & [N\_READABLE] & 100\%\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The baseline is a majority-class dummy classifier. The neural model is
+ImageNet-pretrained ResNet-18 with a newly initialised six-unit output layer.
+Class weights are computed from training labels only to reduce the influence
+of class imbalance. Experiment A freezes the convolutional backbone and trains
+the classifier. Experiment B unfreezes layer 4 and the classifier, using
+discriminative learning rates. The notebook selects the checkpoint using
+validation macro-F1; the test partition is reserved for one final evaluation.
+The random seed is [INSERT NOTEBOOK SEED].
+
+\section{Experiments and Evaluation}
+Experiments are conducted in Google Colab. Record the runtime type, software
+versions, batch size, epoch count and optimiser settings from the executed
+notebook. The notebook uses Adam and compares the frozen and partially
+fine-tuned configurations. Report accuracy, macro precision, macro recall and
+macro-F1, along with a confusion matrix. Macro-F1 is emphasised because the
+class distribution is imbalanced.
+
+\begin{table}[t]
+\centering
+\caption{Validation comparison of baseline and trained configurations.}
+\label{tab:validation}
+\begin{tabular}{lccc}
+\toprule
+Model & Accuracy & Macro-F1 & Selection basis\\
+\midrule
+Majority baseline & [ ] & [ ] & Validation\\
+Experiment A & [ ] & [ ] & Validation\\
+Experiment B & [ ] & [ ] & Validation\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\fbox{\parbox[c][1.0in][c]{0.92\columnwidth}{\centering Insert training/validation loss and macro-F1 curves.}}
+\caption{Training and validation learning curves for the compared experiments.}
+\label{fig:curves}
+\end{figure}
+
+After selecting the configuration using validation macro-F1, evaluate the
+selected checkpoint once on the held-out test partition. Table~\ref{tab:test}
+must contain the actual test results, not validation results.
+
+\begin{table}[t]
+\centering
+\caption{Final held-out test metrics (insert actual notebook output).}
+\label{tab:test}
+\begin{tabular}{lc}
+\toprule
+Metric & Test result\\
+\midrule
+Accuracy & [ ]\\
+Macro precision & [ ]\\
+Macro recall & [ ]\\
+Macro-F1 & [ ]\\
+Test examples & [N\_TEST]\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Results and Discussion}
+Discuss the final test metrics and confusion matrix after inserting the
+measured values. Identify which categories are most frequently confused and
+relate this to visual similarities, class imbalance and dataset limitations.
+Do not interpret softmax confidence as a calibrated probability of correctness.
+The dataset was photographed against relatively controlled backgrounds, so
+performance on cluttered household scenes may be lower. The split groups exact
+duplicate files, but not independently captured views of the same physical
+object. Include this as a limitation.
+
+\begin{figure}[t]
+\centering
+\fbox{\parbox[c][1.05in][c]{0.92\columnwidth}{\centering Insert held-out test confusion matrix.}}
+\caption{Confusion matrix on the held-out test partition.}
+\label{fig:cm}
+\end{figure}
+
+\section{Application and Deployment}
+The selected checkpoint is exported as a PyTorch state dictionary together
+with class names and metadata. The local application consists of a browser
+interface, a Flask route, an inference module and the ResNet-18 checkpoint.
+The route validates the extension and upload size; the inference module
+converts the image to RGB, resizes it to 224 by 224, applies the same
+normalisation as the notebook, and returns softmax scores. The model is
+loaded with \texttt{map\_location="cpu"} and does not require the notebook or
+an internet connection after dependencies and checkpoint are installed.
+
+\begin{figure}[t]
+\centering
+\fbox{\parbox[c][1.15in][c]{0.92\columnwidth}{\centering
+Browser $\rightarrow$ Flask route $\rightarrow$ inference module $\rightarrow$ ResNet-18}}
+\caption{Application architecture and inference flow.}
+\label{fig:architecture}
+\end{figure}
+
+Fig.~\ref{fig:input} and Fig.~\ref{fig:result} must be replaced with genuine
+screenshots captured from the running local application. The result view
+should show the predicted label, confidence and all class probabilities.
+
+\begin{figure}[t]
+\centering
+\fbox{\parbox[c][0.9in][c]{0.92\columnwidth}{\centering Insert screenshot of image selected in browser.}}
+\caption{Application input interface before prediction.}
+\label{fig:input}
+\end{figure}
+\begin{figure}[t]
+\centering
+\fbox{\parbox[c][0.9in][c]{0.92\columnwidth}{\centering Insert screenshot of real prediction result.}}
+\caption{Application result interface showing class and confidence.}
+\label{fig:result}
+\end{figure}
+
+Parity is tested by submitting the same three image files to the notebook and
+the Flask application and comparing the six class probabilities in identical
+class order. Table~\ref{tab:parity} records the measured values or maximum
+absolute probability difference. Three additional images not present in the
+dataset are tested as unseen inputs. An invalid file (for example, a text
+file) and an empty submission are tested to verify that the application
+returns a message rather than terminating. CPU latency is measured on the
+student's laptop after warm-up; record the CPU model, number of repetitions
+and mean inference time. Do not substitute a Colab GPU timing.
+
+\begin{table}[t]
+\centering
+\caption{Notebook/application parity (replace with measured results).}
+\label{tab:parity}
+\begin{tabular}{lcc}
+\toprule
+Input & Predicted class agrees? & Max probability difference\\
+\midrule
+Parity image 1 & [ ] & [ ]\\
+Parity image 2 & [ ] & [ ]\\
+Parity image 3 & [ ] & [ ]\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[t]
+\centering
+\caption{Unseen-input and invalid-input application tests.}
+\label{tab:deploymenttests}
+\begin{tabular}{p{0.25\columnwidth}p{0.31\columnwidth}p{0.32\columnwidth}}
+\toprule
+Test & Input/condition & Observed result\\
+\midrule
+Unseen 1 & [source/description] & [class, confidence]\\
+Unseen 2 & [source/description] & [class, confidence]\\
+Unseen 3 & [source/description] & [class, confidence]\\
+Invalid & [e.g. .txt file] & [message shown]\\
+Empty & No file selected & [message shown]\\
+CPU time & [CPU; 30 runs] & [mean ms]\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The prototype is intended to suggest one of six learned categories. It cannot
+verify material composition, handle all mixed-material objects reliably, or
+determine local council collection rules. Users should follow local recycling
+guidance. Include the exact repository, notebook and demonstration video links
+on the first page and provide clean-clone run instructions in the repository
+README.
+
+\section{Conclusion}
+This project builds and deploys a six-class household waste image classifier
+using transfer learning with ResNet-18. The work covers data quality checks,
+group-aware splitting, class-imbalance handling, controlled model comparison
+and a CPU-capable Flask application. The final conclusion must be updated
+after inserting the held-out test metrics and application evidence. Future work
+could include more varied real-world images, object-level grouping, calibration,
+out-of-distribution detection and testing against local recycling guidance.
+
+\begin{thebibliography}{00}
+\bibitem{thungyang2016}
+G. Thung and M. Yang, ``Classification of Trash for Recyclability Status,''
+Stanford University CS229 project report, 2016. [Online]. Available:
+\url{https://cs229.stanford.edu/proj2016/report/ThungYang-ClassificationOfTrashForRecyclabilityStatus-report.pdf}
+
+\bibitem{trashnetrepo}
+G. Thung, ``trashnet: Code and dataset for classification of trash,''
+GitHub repository. [Online]. Available: \url{https://github.com/garythung/trashnet}.
+Accessed: Nov. 25, 2026.
+
+\bibitem{trashnethf}
+G. Thung, ``garythung/trashnet,'' Hugging Face Datasets, dataset card
+(metadata declares MIT licence). [Online]. Available:
+\url{https://huggingface.co/datasets/garythung/trashnet}.
+Accessed: Nov. 25, 2026.
+
+\bibitem{he2016deep}
+K. He, X. Zhang, S. Ren, and J. Sun, ``Deep residual learning for image
+recognition,'' in \emph{Proc. IEEE Conf. Computer Vision and Pattern
+Recognition (CVPR)}, 2016, pp. 770--778, doi: 10.1109/CVPR.2016.90.
+
+\bibitem{torchvisionmodels}
+PyTorch, ``Models and pre-trained weights,'' Torchvision documentation.
+[Online]. Available: \url{https://docs.pytorch.org/vision/stable/models.html}.
+Accessed: Nov. 25, 2026.
+\end{thebibliography}
+
+\appendices
+\section{AI-Use Declaration}
+[Replace this template with the declaration required by your university.
+Suggested transparent wording, only if accurate: ``Generative AI tools were
+used to assist with planning, code explanation, debugging and language
+editing. The author reviewed, tested and takes responsibility for the
+submitted code, analysis, results and conclusions. No AI-generated numerical
+results were presented as experimental measurements.'' Disclose the tool and
+the specific uses according to the University's academic-integrity policy.]
+
+\end{document}
